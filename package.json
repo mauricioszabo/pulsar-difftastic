@@ -6,7 +6,11 @@
   "dependencies": { "atom-select-list": "^0.7.0" },
   "scripts": { "test": "node --test" },
   "engines": { "atom": ">=1.131.0 <2.0.0" },
-  "deserializers": { "Difftastic": "deserializeReview" },
+  "deserializers": {
+    "Difftastic": "deserializeReview",
+    "DifftasticConflicts": "deserializeConflicts",
+    "DifftasticUncommitted": "deserializeUncommitted"
+  },
   "configSchema": {
     "ghPath": { "type": "string", "default": "gh", "title": "GitHub CLI executable" },
     "glabPath": { "type": "string", "default": "glab", "title": "GitLab CLI executable" },
