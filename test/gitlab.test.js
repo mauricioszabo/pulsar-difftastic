@@ -150,12 +150,24 @@ test('loads, comments on, and lists GitLab merge requests through glab', async (
     assert.deepEqual([posts[1].data.position.old_line, posts[1].data.position.new_line], [3, 3]);
     await gitlab.postMergeRequestComment(ref, analysis, {path: 'src/file.js', side: 'LEFT', line: 2, head: refs.head_sha}, 'Removed', 'glab');
     assert.deepEqual([posts[2].data.position.old_line, posts[2].data.position.new_line], [2, undefined]);
+    // A dragged range adds line_range; the position still points at the last line.
+    await gitlab.postMergeRequestComment(ref, analysis,
+      {path: 'src/file.js', side: 'RIGHT', line: 3, startLine: 2, head: refs.head_sha}, 'Ranged', 'glab');
+    const hash = require('crypto').createHash('sha1').update('src/file.js').digest('hex');
+    assert.deepEqual(posts[3].data.position.line_range, {
+      start: {line_code: `${hash}_0_2`, type: 'new', old_line: null, new_line: 2},
+      end: {line_code: `${hash}_3_3`, type: null, old_line: 3, new_line: 3}
+    });
+    assert.equal(posts[3].data.position.new_line, 3);
     await assert.rejects(gitlab.postMergeRequestComment(ref, analysis, {path: 'src/file.js', side: 'RIGHT', line: 40, head: refs.head_sha}, body, 'glab'),
       /not in the GitLab patch/);
+    await assert.rejects(gitlab.postMergeRequestComment(ref, analysis,
+      {path: 'src/file.js', side: 'RIGHT', line: 3, startLine: 40, head: refs.head_sha}, body, 'glab'),
+      /first line of this range/);
     latestRefs = {...refs, head_sha: 'e'.repeat(40)};
     await assert.rejects(gitlab.postMergeRequestComment(ref, analysis, {path: 'src/file.js', side: 'RIGHT', line: 2, head: refs.head_sha}, body, 'glab'),
       /changed since it was loaded/);
-    assert.equal(posts.length, 3);
+    assert.equal(posts.length, 4);
 
     await gitlab.deleteMergeRequestComment(ref, 41, 'glab');
     assert.deepEqual(calls.at(-1), ['api', '--hostname', 'gitlab.example.com', '--method', 'DELETE', `${project}/merge_requests/7/notes/41`]);

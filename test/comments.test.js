@@ -98,9 +98,23 @@ test('posts an immediate review comment using stdin, and rejects invalid or stal
     assert.equal(fields.body, 'Right side');
     await assert.rejects(postReviewComment(ref, analysis, {...anchor, line: 50}, body, 'gh'), /not in the GitHub patch/);
     assert.equal(posts, 2);
+    // A dragged range sends both ends; the comment is anchored at the last line.
+    const ranged = await postReviewComment(ref, analysis,
+      {...anchor, side: 'RIGHT', line: 2, startLine: 1}, body, 'gh');
+    assert.equal(fields.line, 2);
+    assert.equal(fields.start_line, 1);
+    assert.equal(fields.start_side, 'RIGHT');
+    assert.equal(ranged.startLine, 1);
+    // A range of one line is an ordinary comment, with no range fields at all.
+    await postReviewComment(ref, analysis, {...anchor, line: 1, startLine: 1}, body, 'gh');
+    assert.equal('start_line' in fields, false);
+    // Both ends have to exist in the patch.
+    await assert.rejects(postReviewComment(ref, analysis,
+      {...anchor, side: 'RIGHT', line: 2, startLine: 40}, body, 'gh'), /first line of this range/);
+    assert.equal(posts, 4);
     latestHead = 'c'.repeat(40);
     await assert.rejects(postReviewComment(ref, analysis, anchor, body, 'gh'), /changed since it was loaded/);
-    assert.equal(posts, 2);
+    assert.equal(posts, 4);
     // Outdated comments survive the load so the Resolved issues panel can show them.
     const loaded = await loadReviewComments(ref, analysis, 'gh');
     assert.deepEqual(loaded.map(item => [item.id, item.outdated, item.resolved, item.thread]),

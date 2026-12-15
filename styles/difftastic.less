@@ -2,7 +2,7 @@
 
 @dpr-background: @syntax-background-color;
 @dpr-text: @syntax-text-color;
-@dpr-accent: @syntax-color-function;
+@dpr-accent: @syntax-color-renamed;
 @dpr-added: @syntax-color-added;
 @dpr-removed: @syntax-color-removed;
 
@@ -33,16 +33,21 @@
   container-type: inline-size;
   background: @dpr-background;
   color: @dpr-text;
-  font: 13px/1.45 system-ui, sans-serif;
+  // font-size: 13px/1.45;
+  font-size: @font-size;
+  line-height: 1.45;
+  // font: 13px/1.45 system-ui, sans-serif;
   .dpr-color-scheme();
   user-select: text;
 
   *, *::before, *::after { box-sizing: border-box; }
   [hidden] { display: none !important; }
   h2, h3, p { margin: 0; }
+  pre { font-size: @font-size; }
   code {
-    // font-family: var(--editor-font-family);
-    color: inherit;
+    font-family: var(--editor-font-family);
+    // color: inherit;
+    color: @dpr-text;
     background: transparent;
     padding: 0;
   }
@@ -206,7 +211,7 @@
 
   .dpr-line.is-fully-removed, .dpr-line.is-fully-added {
     opacity: 0.2;
-    background: repeating-linear-gradient(135deg, @dpr-accent 0 2px, @dpr-background 6px 1.5em);
+    background: repeating-linear-gradient(135deg, #205bbe 0 2px, transparent 6px 1.5em);
   }
 
   .dpr-content {
@@ -336,6 +341,7 @@
     &.dpr-gutter .dpr-line-number { color: @dpr-on-accent; }
   }
 
+  .dpr-commentable { cursor: pointer; }
   .dpr-stageable {
     cursor: pointer;
     user-select: none;
@@ -366,6 +372,26 @@
   .dpr-more { display: block; margin: 13px auto; }
 
   .dpr-comment-column { padding: 5px; min-width: 0; background: @dpr-sidebar; }
+  .dpr-suggestion-diff {
+    margin: 8px 0;
+    border: 1px solid @dpr-border;
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  .dpr-suggestion-diff h4 {
+    padding: 6px 9px;
+    color: @dpr-muted;
+    font: 650 11px system-ui, sans-serif;
+    background: @dpr-panel;
+  }
+  .dpr-suggestion-diff .dpr-diff { border: 0; border-radius: 0; }
+  .dpr-suggestion-text {
+    margin: 0;
+    padding: 8px 10px;
+    overflow: auto;
+    white-space: pre-wrap;
+    background: @dpr-panel;
+  }
   .dpr-draft, .dpr-editor {
     margin: 4px 0;
     padding: 8px;
@@ -387,7 +413,6 @@
     ul, ol { padding-left: 20px; }
     code {
       font-family: var(--editor-font-family, monospace);
-      font-size: 0.92em;
       padding: 1px 4px;
       border-radius: 3px;
       background: @dpr-control;
@@ -453,7 +478,7 @@
     background: transparent;
     padding: 0;
     color: @dpr-accent;
-    font: inherit;
+    // font: inherit;
     font-family: var(--editor-font-family, monospace);
     cursor: pointer;
     text-align: left;
@@ -467,7 +492,10 @@
     color: @dpr-muted;
   }
   .dpr-conflict-tabs { display: flex; gap: 5px; flex-wrap: wrap; margin-left: auto; }
-  .dpr-conflict-tabs .dpr-button { font-size: 11px; min-height: 25px; padding: 3px 9px; }
+  .dpr-conflict-tabs .dpr-button {
+    // font-size: 11px;
+    min-height: 25px; padding: 3px 9px;
+  }
   .dpr-conflict-apply {
     display: flex;
     align-items: center;
