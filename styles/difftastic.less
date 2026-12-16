@@ -371,7 +371,9 @@
   .dpr-gutter:hover .dpr-line-plus, .dpr-gutter:focus-visible .dpr-line-plus, .dpr-has-comment .dpr-line-plus { visibility: visible; }
   .dpr-more { display: block; margin: 13px auto; }
 
-  .dpr-comment-column { padding: 5px; min-width: 0; background: @dpr-sidebar; }
+  .dpr-comment-column { padding: 5px; min-width: 0; }
+  // .dpr-comment-wide { grid-column: 1 / -1; border-top: 1px solid @dpr-border; }
+  .dpr-comment-side-label { display: block; padding: 2px 7px; color: @dpr-muted; font-size: 11px; }
   .dpr-suggestion-diff {
     margin: 8px 0;
     border: 1px solid @dpr-border;
