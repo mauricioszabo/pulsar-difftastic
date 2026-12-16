@@ -1,0 +1,10 @@
+{
+  "theirs": "class Palette\n  COLORS = %w[red green blue].freeze\nend\n",
+  "ours": "class Palette\n  COLORS = %w[\n    red green blue\n    cyan magenta\n  ].freeze\nend\n",
+  "rows": [
+    [{"number":2,"text":"  COLORS = %w[red green blue].freeze","spans":[]},{"number":2,"text":"  COLORS = %w[","spans":[]}],
+    [null,{"number":3,"text":"    red green blue","spans":[]}],
+    [null,{"number":4,"text":"    cyan magenta","spans":[{"start":4,"end":8,"content":"cyan","highlight":"normal"},{"start":9,"end":16,"content":"magenta","highlight":"normal"}]}],
+    [null,{"number":5,"text":"  ].freeze","spans":[]}]
+  ]
+}

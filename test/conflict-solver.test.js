@@ -1,0 +1,243 @@
+'use strict';
+
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {difference, changes, suggestion, toggle, basePicks, blockRows} = require('../lib/conflict-solver');
+
+const fixture = name => require(`./fixtures/conflict-solver/${name}.json`);
+
+function cell(number, text, ...changed) {
+  let from = 0;
+  const spans = changed.map(content => {
+    const start = text.indexOf(content, from);
+    from = start + content.length;
+    return {start, end: from, content, highlight: 'normal'};
+  });
+  return {number, text, spans};
+}
+
+test('a re-wrapped comment and a re-indented array', () => {
+  assert.deepEqual(difference(fixture('model').rows), [
+    [
+      {same: '# One'}, {removed: ' Lease Library access'}, {added: " read of a customer's data"},
+      {same: ': who looked at what, in which account, and whether they were let in.'}, {added: ' The Lease'}
+    ],
+    [
+      {layout: '# '},
+      {added: 'Library records every access; the admin area records the files a support admin exports out of it.'},
+      {moved: ' Written only by'}
+    ],
+    [
+      {layout: '# '}, {removed: 'LeaseLibrary::'},
+      {same: 'AccessLog and never changed or removed afterwards: the model is read-only once created and a database trigger'}
+    ],
+    [
+      {moved: '# rejects UPDATE and DELETE'},
+      {added: ', so nobody, including the reader named in the row, can erase their own access'},
+      {moved: '. Holds'}
+    ],
+    [
+      {moved: '# ids, enums and keyed digests, never'}, {removed: ' document'}, {added: ' the'},
+      {moved: ' content'}, {added: ' that was read'}, {moved: '.'}
+    ],
+    [{same: 'class DocumentAccessEvent < ApplicationRecord'}],
+    [{same: '  ACTIONS = %w['}],
+    [{moved: '    search list_accounts view_metadata list_clauses view download copy_clauses'}],
+    [{added: '    export_journal_entries export_lease_schedules'}],
+    [{moved: '  ].freeze'}]
+  ]);
+});
+
+test('an array split over lines only shows its new elements as added', () => {
+  assert.deepEqual(difference(fixture('array').rows), [
+    [{same: '  COLORS = %w['}],
+    [{moved: '    red green blue'}],
+    [{added: '    cyan magenta'}],
+    [{moved: '  ].freeze'}]
+  ]);
+});
+
+test('equal lines stay put and a line only one side has stands alone', () => {
+  assert.deepEqual(difference(fixture('indexes').rows), [
+    [{removed: '    # Only the lookups we know about.'}],
+    [{same: '    add_index :events, :created_at'}],
+    [{same: '    add_index :events,'}, {removed: ' :account_id'}, {added: ' %i[account_id created_at]'}],
+    [{same: '    add_index :events,'}, {removed: ' :user_id'}, {added: ' %i[user_id created_at]'}],
+    [{same: '    add_index :events, :document_id'}],
+    [{added: '    add_index :events, :tags, using: :gin'}],
+    [{added: '    add_index :events, :labels, using: :gin'}]
+  ]);
+});
+
+test('two unrelated comments are one clash, not scattered common words', () => {
+  assert.deepEqual(difference(fixture('prose').rows), [[
+    {layout: '  # '},
+    {removed: 'Removes stale sessions and the tokens of signed-out users'},
+    {added: 'Sends the weekly report to every admin of the account'},
+    {same: '.'}
+  ]]);
+});
+
+test('a rewritten block keeps the lines only one side has whole', () => {
+  assert.deepEqual(difference(fixture('rewrite').rows), [
+    [
+      {same: '  it "needs'}, {removed: ' a'}, {added: ' one of the'}, {same: ' known'},
+      {removed: ' name and size and the owner", :aggregate_failures'}, {added: ' names" do'}
+    ],
+    [{added: '    widget.name = "x"'}],
+    [{added: '    expect(widget).to be_invalid'}],
+    [{added: '  end'}],
+    [{added: ''}],
+    [{layout: '  '}, {added: 'it "needs the owner"'}, {moved: ' do'}],
+    [{same: '    widget.assign_attributes('}, {removed: 'name: "x", size: "y", '}, {same: 'owner_id: nil)'}],
+    [{removed: ''}],
+    [{same: '    expect(widget).to be_invalid'}],
+    [{removed: '    expect(widget.errors.attribute_names).to contain_exactly(:name, :size, :owner_id)'}],
+    [{added: '  end'}],
+    [{added: 'end'}],
+    [{added: ''}],
+    [{added: 'describe Gadget do'}],
+    [{added: '  it "stores its tags", :aggregate_failures do'}],
+    [{added: '    tagged = create(:gadget, tags: %w[a b])'}],
+    [{added: '    expect(tagged.reload.tags).to eq(%w[a b])'}]
+  ]);
+});
+
+test('same, moved and added pieces rebuild our side exactly', () => {
+  for (const name of ['model', 'array', 'indexes', 'prose', 'rewrite', 'settle']) {
+    const {rows} = fixture(name);
+    const ours = rows.map(row => row[1]).filter(Boolean).map(side => side.text).join('\n');
+    const rebuilt = difference(rows)
+      .map(line => line.filter(piece => !('removed' in piece)))
+      .filter(line => line.length)
+      .map(line => line.map(piece => Object.values(piece)[0]).join(''))
+      .join('\n');
+    assert.equal(rebuilt, ours, name);
+  }
+});
+
+test('changes number each run of one-sided text and say what starts kept', () => {
+  assert.deepEqual(changes(difference(fixture('indexes').rows)), [
+    {kind: 'removed', pieces: [[0, 0]], pick: 'theirs'},
+    {kind: 'clash', pieces: [[2, 1], [2, 2]], pick: null},
+    {kind: 'clash', pieces: [[3, 1], [3, 2]], pick: null},
+    {kind: 'added', pieces: [[5, 0], [6, 0]], pick: 'ours'}
+  ]);
+  const model = changes(difference(fixture('model').rows));
+  assert.deepEqual(model.map(change => change.kind),
+    ['clash', 'added', 'removed', 'added', 'clash', 'added', 'added']);
+  assert.deepEqual(model[1].pieces, [[0, 4], [1, 1]]);
+});
+
+test('a line keeps its indentation and comment marker when its first words are left out', () => {
+  const lines = difference(fixture('model').rows);
+  const text = picks => suggestion(lines, picks).text.split('\n');
+  assert.deepEqual(text({1: 'neither'}).slice(0, 2), [
+    "# One read of a customer's data: who looked at what, in which account, and whether they were let in.",
+    '# Written only by'
+  ]);
+  assert.equal(text({2: 'neither'})[2],
+    '# AccessLog and never changed or removed afterwards: the model is read-only once created and a database trigger');
+  assert.equal(text({})[2],
+    '# LeaseLibrary::AccessLog and never changed or removed afterwards: the model is read-only once created and a database trigger');
+});
+
+test('the suggestion keeps one-sided text, leaves clashes open and follows the picks', () => {
+  const lines = difference(fixture('indexes').rows);
+  assert.deepEqual(suggestion(lines), {
+    open: 2,
+    text: [
+      '    # Only the lookups we know about.',
+      '    add_index :events, :created_at',
+      '    add_index :events, %i[account_id created_at]',
+      '    add_index :events, %i[user_id created_at]',
+      '    add_index :events, :document_id',
+      '    add_index :events, :tags, using: :gin',
+      '    add_index :events, :labels, using: :gin'
+    ].join('\n')
+  });
+  assert.deepEqual(suggestion(lines, {1: 'theirs', 2: 'both'}), {
+    open: 0,
+    text: [
+      '    # Only the lookups we know about.',
+      '    add_index :events, :created_at',
+      '    add_index :events, :account_id',
+      '    add_index :events, :user_id %i[user_id created_at]',
+      '    add_index :events, :document_id',
+      '    add_index :events, :tags, using: :gin',
+      '    add_index :events, :labels, using: :gin'
+    ].join('\n')
+  });
+  assert.deepEqual(suggestion(lines, {0: 'neither', 1: 'ours', 2: 'ours', 3: 'neither'}), {
+    open: 0,
+    text: [
+      '    add_index :events, :created_at',
+      '    add_index :events, %i[account_id created_at]',
+      '    add_index :events, %i[user_id created_at]',
+      '    add_index :events, :document_id'
+    ].join('\n')
+  });
+});
+
+test('text only the other side has brings its own spacing', () => {
+  const inserted = difference([[cell(1, 'list(alpha beta)', 'alpha'), cell(1, 'list(beta)')]]);
+  assert.deepEqual(inserted, [[{same: 'list('}, {removed: 'alpha '}, {same: 'beta)'}]]);
+  assert.equal(suggestion(inserted).text, 'list(alpha beta)');
+  assert.equal(suggestion(inserted, {0: 'neither'}).text, 'list(beta)');
+
+  const clash = difference([[cell(1, 'call(alpha)', 'alpha'), cell(1, 'call(omega)', 'omega')]]);
+  assert.deepEqual(clash, [[{same: 'call('}, {removed: 'alpha'}, {added: 'omega'}, {same: ')'}]]);
+  assert.deepEqual(suggestion(clash), {text: 'call(omega)', open: 1});
+  assert.equal(suggestion(clash, {0: 'theirs'}).text, 'call(alpha)');
+  assert.equal(suggestion(clash, {0: 'both'}).text, 'call(alpha omega)');
+});
+
+test('blank lines only the other side has are kept or dropped with their change', () => {
+  const lines = difference([
+    [cell(1, 'one'), cell(1, 'one')],
+    [cell(2, ''), null],
+    [cell(3, 'two', 'two'), null],
+    [cell(4, 'three'), cell(2, 'three')]
+  ]);
+  assert.deepEqual(lines, [[{same: 'one'}], [{removed: ''}], [{removed: 'two'}], [{same: 'three'}]]);
+  assert.equal(suggestion(lines).text, 'one\n\ntwo\nthree');
+  assert.equal(suggestion(lines, {0: 'neither'}).text, 'one\nthree');
+});
+
+test('a click picks a side of an open clash, then keeps or drops each side', () => {
+  assert.equal(toggle(null, 'theirs'), 'theirs');
+  assert.equal(toggle('theirs', 'ours'), 'both');
+  assert.equal(toggle('both', 'theirs'), 'ours');
+  assert.equal(toggle('ours', 'ours'), 'neither');
+  assert.equal(toggle('neither', 'theirs'), 'theirs');
+});
+
+test('with a common version, a piece only one side changed is suggested from that side', () => {
+  const {rows, oursFromBase, theirsFromBase} = fixture('settle');
+  const lines = difference(rows);
+  assert.deepEqual(lines, [
+    [{same: '  retries ='}, {removed: ' 4'}, {added: ' 5'}],
+    [{removed: '  audit(account)'}],
+    [
+      {same: '  charge('}, {removed: 'account'}, {added: 'customer'}, {same: ', amount,'},
+      {removed: ' memo'}, {added: ' note'}, {same: ')'}
+    ]
+  ]);
+  const picks = basePicks(rows, oursFromBase, theirsFromBase);
+  assert.deepEqual(picks, {1: 'neither', 2: 'ours', 3: 'theirs'});
+  assert.deepEqual(suggestion(lines, picks), {text: '  retries = 5\n  charge(customer, amount, memo)', open: 1});
+});
+
+test('cuts one conflict block out of the rows of the whole file', () => {
+  const rows = [
+    [cell(1, 'a'), cell(1, 'a')],
+    [cell(2, 'b'), null],
+    [cell(3, 'c'), cell(2, 'c')],
+    [null, cell(3, 'd')],
+    [cell(4, 'e'), cell(4, 'e')]
+  ];
+  assert.deepEqual(blockRows(rows, [2, 3], [2, 2]).map(row => row.map(side => side && side.text)),
+    [['b', null], ['c', 'c']]);
+  assert.deepEqual(blockRows(rows, [4, 3], [3, 3]).map(row => row.map(side => side && side.text)),
+    [[null, 'd']]);
+});
