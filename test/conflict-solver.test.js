@@ -2,7 +2,7 @@
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {difference, sides, changes, suggestion, toggle, basePicks, blockRows} = require('../lib/conflict-solver');
+const {difference, sides, resolution, changes, suggestion, toggle, basePicks, blockRows} = require('../lib/conflict-solver');
 
 const fixture = name => require(`./fixtures/conflict-solver/${name}.json`);
 
@@ -254,6 +254,24 @@ test('each side keeps its own text and points at the pieces only it has', () => 
       assert.equal(Object.keys(lines[piece[0]][piece[1]])[0], kind);
     }
   }
+});
+
+test('a resolved text says which side each part came from and what each side lost', () => {
+  const {fromTheirs, fromOurs, resolved} = fixture('resolved');
+  const result = resolution(fromTheirs, fromOurs);
+  assert.deepEqual(result.lines.map(line => line.map(piece => Object.values(piece)[0]).join('')),
+    resolved.trimEnd().split('\n'));
+  assert.deepEqual(result.lines.slice(0, 6), [
+    [{both: '# Counts the visits of one'}, {theirs: ' account'}, {both: '. Written by the importer only, never by hand.'}],
+    [{both: 'class Visit'}],
+    [{both: '  LIMIT ='}, {new: ' 30'}],
+    [{both: '  KINDS = %w[page file'}, {ours: ' export'}, {both: '].freeze'}],
+    [{theirs: ''}],
+    [{both: '  '}, {theirs: 'def stale?'}]
+  ]);
+  assert.deepEqual(result.theirs[3], [{kept: '  LIMIT ='}, {dropped: ' 10'}]);
+  assert.deepEqual(result.theirs.flat().filter(piece => 'dropped' in piece), [{dropped: ' 10'}]);
+  assert.deepEqual(result.ours.flat().filter(piece => 'dropped' in piece), [{dropped: ' customer'}, {dropped: ' 20'}]);
 });
 
 test('cuts one conflict block out of the rows of the whole file', () => {

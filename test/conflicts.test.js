@@ -61,7 +61,7 @@ test('reads the three stages of each conflicted file from the index', async () =
     // Each region holds only its conflicting lines and says where they sit in the two whole
     // versions, which differ in nothing but the regions.
     assert.deepEqual(conflicts[0].regions, [{
-      path: 'f.clj', line: 0, labels: {},
+      path: 'f.clj', line: 0, labels: {}, resolved: null,
       ours: '  (/ (+ a b)', theirs: '  (+ p1 p2))',
       ranges: {ours: [2, 2], theirs: [2, 2]}
     }]);
@@ -135,4 +135,61 @@ test('picks remote conflict candidates by comparing blob ids at the merge base a
       else delete require.cache[key];
     });
   }
+});
+
+test('follows a line range of the old text into the new one', () => {
+  const {movedRange} = require('../lib/conflicts');
+  const added = {old: [2, 2], new: [2, 5]};
+  const replaced = {old: [10, 12], new: [13, 14]};
+  const removed = {old: [20, 23], new: [22, 22]};
+  const changes = [added, replaced, removed];
+  assert.deepEqual(movedRange([], [4, 6]), [3, 6]);
+  assert.deepEqual(movedRange(changes, [1, 1]), [0, 1]);
+  assert.deepEqual(movedRange(changes, [3, 2]), [2, 5], 'lines added where one side had nothing');
+  assert.deepEqual(movedRange(changes, [5, 6]), [7, 9], 'unchanged lines after an addition only shift');
+  assert.deepEqual(movedRange(changes, [11, 12]), [13, 14]);
+  assert.deepEqual(movedRange(changes, [12, 15]), [13, 17], 'grows to the start of a change it only partly covers');
+  assert.deepEqual(movedRange(changes, [21, 23]), [22, 22], 'removed lines leave an empty range');
+  assert.deepEqual(movedRange(changes, [30, 31]), [28, 30]);
+});
+
+test('finds what a resolved block became in the file, next to one still in conflict', async t => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'difftastic-test-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const git = (...args) => childProcess.execFileSync('git', ['-C', root, '-c', 'user.name=test', '-c', 'user.email=test@example.com',
+    '-c', 'commit.gpgsign=false', '-c', 'merge.conflictstyle=merge', ...args], {encoding: 'utf8', stdio: 'pipe'});
+  const filler = Array.from({length: 8}, (_, index) => `shared ${index + 1}`);
+  const write = (first, second) => fs.writeFileSync(path.join(root, 'notes.txt'),
+    ['top', first, ...filler, second, 'bottom', ''].join('\n'));
+  git('init', '--quiet', '--initial-branch=main');
+  write('first', 'second');
+  git('add', '.');
+  git('commit', '--quiet', '-m', 'base');
+  git('checkout', '--quiet', '-b', 'other');
+  write('first from other', 'second from other');
+  git('commit', '--quiet', '-am', 'other');
+  git('checkout', '--quiet', 'main');
+  write('first from main', 'second from main');
+  git('commit', '--quiet', '-am', 'main');
+  assert.throws(() => git('merge', 'other'));
+
+  const file = path.join(root, 'notes.txt');
+  const lines = fs.readFileSync(file, 'utf8').split('\n');
+  const end = lines.findIndex(line => line.startsWith('>>>>>>>'));
+  lines.splice(1, end, 'first from other', 'and a line written by hand');
+  fs.writeFileSync(file, lines.join('\n'));
+
+  for (const name of ['../lib/command', '../lib/conflicts']) delete require.cache[require.resolve(name)];
+  const {workingTreeConflicts} = require('../lib/conflicts');
+  const {labels, conflicts: [conflict]} = await workingTreeConflicts(root);
+  assert.deepEqual(labels, {ours: 'HEAD', theirs: 'other'});
+  const [first, second] = conflict.regions;
+  assert.deepEqual([first.line, first.ours, first.theirs], [0, 'first from main', 'first from other']);
+  assert.deepEqual(first.resolved, {text: 'first from other\nand a line written by hand', range: [2, 3], line: 2});
+  assert.deepEqual([second.line, second.resolved, second.labels], [12, null, {ours: 'HEAD', theirs: 'other'}]);
+  assert.equal(conflict.resolved,
+    ['top', 'first from other', 'and a line written by hand', ...filler, 'second from main', 'bottom', ''].join('\n'));
 });
