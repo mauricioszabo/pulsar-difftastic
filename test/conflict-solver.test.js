@@ -2,7 +2,7 @@
 
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {difference, changes, suggestion, toggle, basePicks, blockRows} = require('../lib/conflict-solver');
+const {difference, sides, changes, suggestion, toggle, basePicks, blockRows} = require('../lib/conflict-solver');
 
 const fixture = name => require(`./fixtures/conflict-solver/${name}.json`);
 
@@ -226,6 +226,34 @@ test('with a common version, a piece only one side changed is suggested from tha
   const picks = basePicks(rows, oursFromBase, theirsFromBase);
   assert.deepEqual(picks, {1: 'neither', 2: 'ours', 3: 'theirs'});
   assert.deepEqual(suggestion(lines, picks), {text: '  retries = 5\n  charge(customer, amount, memo)', open: 1});
+});
+
+test('each side keeps its own text and points at the pieces only it has', () => {
+  for (const name of ['model', 'array', 'indexes', 'rewrite', 'prose', 'settle']) {
+    const {rows} = fixture(name);
+    const marked = sides(rows);
+    const text = side => marked[side].map(line => line.map(piece => piece.text).join(''));
+    assert.deepEqual(text('theirs'), rows.map(row => row[0]).filter(Boolean).map(cell => cell.text), name);
+    assert.deepEqual(text('ours'), rows.map(row => row[1]).filter(Boolean).map(cell => cell.text), name);
+  }
+
+  const {rows} = fixture('model');
+  const lines = difference(rows);
+  const marked = sides(rows);
+  assert.deepEqual(marked.theirs[1], [
+    {text: '# '},
+    {text: 'LeaseLibrary::', piece: [2, 1]},
+    {text: 'AccessLog and never changed or removed afterwards: the model is read-only once created and a database'}
+  ]);
+  assert.deepEqual(marked.theirs[2].at(-2), {text: ' document', piece: [4, 1]});
+  assert.deepEqual(marked.ours[4].slice(1, 4), [
+    {text: ' the', piece: [4, 2]}, {text: ' content'}, {text: ' that was read', piece: [4, 4]}
+  ]);
+  for (const [side, kind] of [['theirs', 'removed'], ['ours', 'added']]) {
+    for (const {piece} of marked[side].flat().filter(part => part.piece)) {
+      assert.equal(Object.keys(lines[piece[0]][piece[1]])[0], kind);
+    }
+  }
 });
 
 test('cuts one conflict block out of the rows of the whole file', () => {
