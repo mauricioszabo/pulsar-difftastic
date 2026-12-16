@@ -256,6 +256,79 @@ test('each side keeps its own text and points at the pieces only it has', () => 
   }
 });
 
+test('rows that look alike keep one small choice and whole lines, never one joined line', () => {
+  const {rows, theirs, ours} = fixture('rows');
+  const lines = difference(rows);
+  assert.deepEqual(lines.slice(1, 5), [
+    [{same: "('"}, {removed: '30000000000900'}, {added: '30000000000500'}, {same: "'),"}],
+    [{removed: "('30000000000800'),"}],
+    [{removed: "('30000000000700'),"}],
+    [{removed: "('30000000000600'),"}]
+  ]);
+  assert.deepEqual(changes(lines).map(change => [change.kind, change.pieces.length]),
+    [['clash', 2], ['removed', 3], ['removed', 1]]);
+  assert.equal(suggestion(lines, {0: 'theirs'}).text, theirs.trimEnd());
+  assert.equal(suggestion(lines, {0: 'ours', 1: 'neither', 2: 'neither'}).text, ours.trimEnd());
+});
+
+test('a call wrapped by one side keeps the other side\'s next statement as its own line', () => {
+  const {rows, theirs, ours} = fixture('breaks');
+  const lines = difference(rows);
+  assert.deepEqual(lines, [
+    [{same: 'it "refuses a visitor" do'}],
+    [{layout: '  '}, {added: 'expect {'}, {same: ' get reports_path'}, {added: ' }.to raise_error(NotAllowed)'}],
+    [{removed: ''}],
+    [{removed: '  expect(response).to have_http_status(:forbidden)'}],
+    [{same: 'end'}]
+  ]);
+  assert.deepEqual(changes(lines).map(change => [change.kind, change.pick]), [['added', 'ours'], ['clash', null]]);
+  assert.equal(suggestion(lines, {1: 'ours'}).text, ours.trimEnd());
+  assert.equal(suggestion(lines, {0: 'neither', 1: 'theirs'}).text, theirs.trimEnd());
+  assert.equal(suggestion(lines, {1: 'both'}).text, [
+    'it "refuses a visitor" do',
+    '  expect { get reports_path }.to raise_error(NotAllowed)',
+    '',
+    '  expect(response).to have_http_status(:forbidden)',
+    'end'
+  ].join('\n'));
+});
+
+test('text only the other side has keeps its own line breaks inside one of our lines', () => {
+  const lines = difference([
+    [cell(1, 'alpha beta one', 'one'), cell(1, 'alpha beta fresh gamma delta', 'fresh')],
+    [cell(2, 'two gamma delta', 'two'), null]
+  ]);
+  assert.deepEqual(lines, [
+    [{same: 'alpha beta'}, {removed: ' one'}, {added: ' fresh'}, {removed: '\ntwo'}, {same: ' gamma delta'}]
+  ]);
+  assert.equal(suggestion(lines, {0: 'theirs'}).text, 'alpha beta one\ntwo gamma delta');
+  assert.equal(suggestion(lines, {0: 'ours'}).text, 'alpha beta fresh gamma delta');
+});
+
+test('a line pairs with the whole line that shares more of its text', () => {
+  const {rows, theirs, ours} = fixture('closer');
+  const lines = difference(rows);
+  assert.deepEqual(lines.slice(3, 5), [
+    [{same: 'APP_FLAG_REPORTS='}, {removed: 'false'}, {added: 'true'}],
+    [{removed: 'APP_FLAG_USER_EXPORT_SCHEDULES=true'}]
+  ]);
+  assert.deepEqual(changes(lines).map(change => change.kind), ['removed', 'clash', 'removed']);
+  assert.equal(suggestion(lines, {1: 'theirs'}).text, theirs.trimEnd());
+  assert.equal(suggestion(lines, {0: 'neither', 1: 'ours', 2: 'neither'}).text, ours.trimEnd());
+});
+
+test('one stray word does not tie a line to a second line', () => {
+  const {rows, theirs, ours} = fixture('stray');
+  const lines = difference(rows);
+  assert.deepEqual(lines.slice(3, 5), [
+    [{same: 'APP_FLAG_REPORTS='}, {removed: 'false'}, {added: 'true'}],
+    [{removed: 'APP_FLAG_USER_EXPORT=true'}]
+  ]);
+  assert.deepEqual(changes(lines).map(change => change.kind), ['removed', 'clash', 'removed']);
+  assert.equal(suggestion(lines, {1: 'theirs'}).text, theirs.trimEnd());
+  assert.equal(suggestion(lines, {0: 'neither', 1: 'ours', 2: 'neither'}).text, ours.trimEnd());
+});
+
 test('a resolved text says which side each part came from and what each side lost', () => {
   const {fromTheirs, fromOurs, resolved} = fixture('resolved');
   const result = resolution(fromTheirs, fromOurs);
