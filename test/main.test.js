@@ -10,9 +10,9 @@ test('Open creates independent tabs; branch command selects a PR without replaci
   const editor = {getPath: () => '/project/file.js'};
   const atom = {
     workspace: {
-      addOpener: callback => { atom.opener = callback; return {dispose() {}}; },
+      addOpener: callback => { (atom.openers = atom.openers || []).push(callback); return {dispose() {}}; },
       open: async uri => {
-        const view = atom.opener(uri);
+        const view = atom.openers.reduce((found, opener) => found || opener(uri), undefined);
         opened.push(view);
         return view;
       },
@@ -59,7 +59,7 @@ test('Open creates independent tabs; branch command selects a PR without replaci
     assert.notEqual(opened[0].uri, opened[1].uri);
     assert.equal(opened[0].focused, true);
     assert.equal(opened[1].focused, true);
-    assert.equal(atom.opener('atom://another/package'), undefined);
+    assert.equal(atom.openers.reduce((found, opener) => found || opener('atom://another/package'), undefined), undefined);
     matches = [{url: 'https://github.com/a/b/pull/1'}];
     await commands['difftastic:open-current-branch-pull-request']();
     assert.equal(opened[2].url, matches[0].url);
