@@ -1,0 +1,11 @@
+{
+  "theirs": "it \"refuses a visitor\" do\n  get reports_path\n\n  expect(response).to have_http_status(:forbidden)\nend\n",
+  "ours": "it \"refuses a visitor\" do\n  expect { get reports_path }.to raise_error(NotAllowed)\nend\n",
+  "rows": [
+    [{"number":1,"text":"it \"refuses a visitor\" do","spans":[]},{"number":1,"text":"it \"refuses a visitor\" do","spans":[]}],
+    [{"number":2,"text":"  get reports_path","spans":[]},{"number":2,"text":"  expect { get reports_path }.to raise_error(NotAllowed)","spans":[{"start":2,"end":8,"content":"expect","highlight":"normal"},{"start":9,"end":10,"content":"{","highlight":"delimiter"},{"start":28,"end":29,"content":"}","highlight":"delimiter"},{"start":33,"end":44,"content":"raise_error","highlight":"normal"},{"start":45,"end":55,"content":"NotAllowed","highlight":"type"}]}],
+    [{"number":3,"text":"","spans":[]},null],
+    [{"number":4,"text":"  expect(response).to have_http_status(:forbidden)","spans":[{"start":2,"end":8,"content":"expect","highlight":"normal"},{"start":8,"end":9,"content":"(","highlight":"delimiter"},{"start":9,"end":17,"content":"response","highlight":"normal"},{"start":17,"end":18,"content":")","highlight":"delimiter"},{"start":22,"end":38,"content":"have_http_status","highlight":"normal"},{"start":39,"end":49,"content":":forbidden","highlight":"string"}]},null],
+    [{"number":5,"text":"end","spans":[]},{"number":3,"text":"end","spans":[]}]
+  ]
+}

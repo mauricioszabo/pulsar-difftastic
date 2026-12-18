@@ -1,0 +1,24 @@
+{
+  "theirs": "def settle(account, amount, note)\n  retries = 4\n  audit(account)\n  charge(account, amount, memo)\nend\n",
+  "ours": "def settle(account, amount, note)\n  retries = 5\n  charge(customer, amount, note)\nend\n",
+  "base": "def settle(account, amount, note)\n  retries = 3\n  audit(account)\n  charge(account, amount, note)\nend\n",
+  "rows": [
+    [{"number":2,"text":"  retries = 4","spans":[{"start":12,"end":13,"content":"4","highlight":"normal"}]},{"number":2,"text":"  retries = 5","spans":[{"start":12,"end":13,"content":"5","highlight":"normal"}]}],
+    [{"number":3,"text":"  audit(account)","spans":[{"start":2,"end":7,"content":"audit","highlight":"normal"},{"start":7,"end":8,"content":"(","highlight":"delimiter"},{"start":8,"end":15,"content":"account","highlight":"normal"},{"start":15,"end":16,"content":")","highlight":"delimiter"}]},null],
+    [{"number":4,"text":"  charge(account, amount, memo)","spans":[{"start":9,"end":16,"content":"account","highlight":"normal"},{"start":26,"end":30,"content":"memo","highlight":"normal"}]},{"number":3,"text":"  charge(customer, amount, note)","spans":[{"start":9,"end":17,"content":"customer","highlight":"normal"},{"start":27,"end":31,"content":"note","highlight":"normal"}]}]
+  ],
+  "oursFromBase": [
+    [{"number":1,"text":"def settle(account, amount, note)","spans":[]},{"number":1,"text":"def settle(account, amount, note)","spans":[]}],
+    [{"number":2,"text":"  retries = 3","spans":[{"start":12,"end":13,"content":"3","highlight":"normal"}]},{"number":2,"text":"  retries = 5","spans":[{"start":12,"end":13,"content":"5","highlight":"normal"}]}],
+    [{"number":3,"text":"  audit(account)","spans":[{"start":2,"end":7,"content":"audit","highlight":"normal"},{"start":7,"end":8,"content":"(","highlight":"delimiter"},{"start":8,"end":15,"content":"account","highlight":"normal"},{"start":15,"end":16,"content":")","highlight":"delimiter"}]},null],
+    [{"number":4,"text":"  charge(account, amount, note)","spans":[{"start":9,"end":16,"content":"account","highlight":"normal"}]},{"number":3,"text":"  charge(customer, amount, note)","spans":[{"start":9,"end":17,"content":"customer","highlight":"normal"}]}],
+    [{"number":5,"text":"end","spans":[]},{"number":4,"text":"end","spans":[]}]
+  ],
+  "theirsFromBase": [
+    [{"number":1,"text":"def settle(account, amount, note)","spans":[]},{"number":1,"text":"def settle(account, amount, note)","spans":[]}],
+    [{"number":2,"text":"  retries = 3","spans":[{"start":12,"end":13,"content":"3","highlight":"normal"}]},{"number":2,"text":"  retries = 4","spans":[{"start":12,"end":13,"content":"4","highlight":"normal"}]}],
+    [{"number":3,"text":"  audit(account)","spans":[]},{"number":3,"text":"  audit(account)","spans":[]}],
+    [{"number":4,"text":"  charge(account, amount, note)","spans":[{"start":26,"end":30,"content":"note","highlight":"normal"}]},{"number":4,"text":"  charge(account, amount, memo)","spans":[{"start":26,"end":30,"content":"memo","highlight":"normal"}]}],
+    [{"number":5,"text":"end","spans":[]},{"number":5,"text":"end","spans":[]}]
+  ]
+}

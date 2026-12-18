@@ -1,0 +1,7 @@
+{
+  "theirs": "class Sweeper\n  # Removes stale sessions and the tokens of signed-out users.\n  def call\n  end\nend\n",
+  "ours": "class Sweeper\n  # Sends the weekly report to every admin of the account.\n  def call\n  end\nend\n",
+  "rows": [
+    [{"number":2,"text":"  # Removes stale sessions and the tokens of signed-out users.","spans":[{"start":2,"end":62,"content":"# Removes stale sessions and the tokens of signed-out users.","highlight":"comment"}]},{"number":2,"text":"  # Sends the weekly report to every admin of the account.","spans":[{"start":2,"end":58,"content":"# Sends the weekly report to every admin of the account.","highlight":"comment"}]}]
+  ]
+}
