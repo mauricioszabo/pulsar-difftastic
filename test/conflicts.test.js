@@ -115,7 +115,7 @@ test('picks remote conflict candidates by comparing blob ids at the merge base a
       {filename: 'untouched.rb', status: 'modified'},
       {filename: 'new.rb', status: 'added'}
     ],
-    readAt: async (commit, pathname) => ({text: texts[`${commit}:${pathname}`], bytes: Buffer.alloc(0)})
+    readAt: async (commit, pathname) => ({text: texts[`${commit}:${pathname}`]})
   };
   const asked = [];
   const provider = {

@@ -8,7 +8,7 @@ const path = require('node:path');
 const childProcess = require('node:child_process');
 const {execFileSync} = childProcess;
 const {promisify} = require('node:util');
-const {pullRequestsForEditor} = require('../lib/git');
+const {pullRequestsForEditor, decodeText} = require('../lib/git');
 const {listForBranch} = require('../lib/github');
 
 test('finds PRs for the active editor repository and branch, including closed PRs', async t => {
@@ -154,4 +154,11 @@ test('matches the open file to one of several project repositories', () => {
     if (previous) require.cache[modulePath] = previous;
     else delete require.cache[modulePath];
   }
+});
+
+test('files become text exactly as written, and binary, oversized or non-UTF-8 files say why they are not', () => {
+  assert.deepEqual(decodeText(Buffer.from('\uFEFFação\n', 'utf8')), {text: '\uFEFFação\n'});
+  assert.deepEqual(decodeText(Buffer.from([0x63, 0x61, 0x66, 0xe9])), {reason: 'File is not UTF-8 text'});
+  assert.deepEqual(decodeText(Buffer.from('a\0b')), {reason: 'Binary file'});
+  assert.deepEqual(decodeText(Buffer.alloc(1024 * 1024 + 1, 'a')), {reason: 'File exceeds the 1 MiB structural diff limit'});
 });

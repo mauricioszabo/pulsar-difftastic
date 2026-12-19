@@ -34,14 +34,14 @@ test('the sidebar lists each section with letters, folders and block counts work
     [['2 unstaged files', '2 staged files', '+2', '−2']]);
 });
 
-test('a text function is read once, and a binary file shows why it is not compared', async () => {
+test('a text function is read once, and one that fails shows why the file is not compared', async () => {
   const {service, compared} = setup();
   let reads = 0;
   const old = {path: 'a.txt', text: async () => { reads++; return 'one\n'; }};
   const fresh = {path: 'a.txt', text: 'two\n'};
-  const binary = {path: 'b.bin', text: Buffer.from('a\0b')};
+  const binary = {path: 'b.bin', text: () => { throw new Error('Binary file'); }};
   const element = service.diffUiFor({sections: [{label: 'Files', files: [
-    {old, new: fresh}, {old: binary, new: {path: 'b.bin', text: Buffer.from('a\0c')}}
+    {old, new: fresh}, {old: binary, new: {path: 'b.bin', text: 'c\n'}}
   ]}]});
   await settle();
   element.select('Files\0b.bin');
@@ -208,4 +208,20 @@ test('every file can switch to a Git patch made from its two texts, or to the pa
   element.select('Files\0b.txt');
   await settle();
   assert.deepEqual(withClass(element.ui.content, 'dpr-hunk').map(text), ['@@ -7 +7 @@']);
+});
+
+test('the summary adds up the counts of the chosen tab over every file, opened or not', async () => {
+  const {service} = setup();
+  const element = service.diffUiFor({sections: [{label: 'Files', files: [
+    {old: {path: 'b.txt', text: 'x\n'}, new: {path: 'b.txt', text: 'y\n'}, patch: '@@ -7 +7 @@\n-x\n+y\n'},
+    {old: {path: 'c.txt', text: 'a\nb\nc\n'}, new: {path: 'c.txt', text: 'z\na\nb\nc\n'}}
+  ]}]});
+  const totals = () => ['dpr-added-text', 'dpr-removed-text'].flatMap(name => withClass(element.ui.summary, name).map(text));
+  await until(() => totals()[0] === '+5', 'the Difftastic totals');
+  assert.deepEqual(totals(), ['+5', '−4']);
+  all(element.ui.content, node => node.tagName === 'button' && node.textContent === 'Git Patch')[0].fire('click');
+  await until(() => totals()[0] === '+2', 'the Git patch totals');
+  assert.deepEqual(totals(), ['+2', '−1']);
+  all(element.ui.content, node => node.tagName === 'button' && node.textContent === 'Difftastic')[0].fire('click');
+  assert.deepEqual(totals(), ['+5', '−4']);
 });

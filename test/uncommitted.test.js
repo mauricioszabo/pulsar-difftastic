@@ -203,6 +203,11 @@ test('the uncommitted screen stages picked lines, unstages a chunk and stages a 
   assert.ok(!text(lineOf(element.ui.content, 'new', 7)).includes('changed'));
   watched[0].callback([{action: 'modified', path: path.join(root, 'a.txt')}]);
   await until(() => text(lineOf(element.ui.content, 'new', 7)).includes('changed 7'), 'line 7 edited on disk');
+  fs.writeFileSync(path.join(root, 'e.bin'), Buffer.from('a\0b'));
+  watched[0].callback([{action: 'created', path: path.join(root, 'e.bin')}]);
+  await until(() => files().length === 4, 'e.bin listed as untracked');
+  element.select('untracked:e.bin');
+  await until(() => text(element.ui.content).includes('Binary file'), 'the binary note');
   view.destroy();
   await settle();
   assert.equal(watched[0].disposed, true);

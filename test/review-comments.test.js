@@ -10,12 +10,11 @@ const {setup, settle, all, withClass, text, lineOf, until} = require('./fake-dom
 const ref = {key: 'a/b#1', url: 'https://github.com/a/b/pull/1', repository: 'repos/a/b', number: 1};
 
 function pullRequest({head, patch, comments}) {
-  const bytes = Buffer.from(head, 'utf8');
   return {
     head: 'a'.repeat(40),
     metadata: {title: 'Change things', state: 'open', base: {sha: 'b'.repeat(40), ref: 'main'}, head: {ref: 'feature'}},
     files: [{filename: 'file.js', status: 'modified', patch, additions: 1, deletions: 1}],
-    readHead: async () => ({text: head, bytes}),
+    readHead: async () => ({text: head}),
     readBase: async () => assert.fail('the base is rebuilt from the patch'),
     comments
   };
@@ -137,5 +136,16 @@ test('a click or drag on review lines opens the composer under the last line, an
   assert.equal(text(suggestion.children[0]), 'GitHub suggestion 1');
   await until(() => lineOf(suggestion, 'new', 3), 'the suggestion preview');
   assert.equal(text(withClass(lineOf(suggestion, 'new', 3), 'dpr-code')[0]), 'line three');
+  view.destroy();
+});
+
+test('resolved issues compare the pull request texts with Difftastic, not only the patch', async t => {
+  const analysis = pullRequest({head: 'line 1\nchanged 2\nline 3\n',
+    patch: '@@ -1,3 +1,3 @@\n line 1\n-line 2\n+changed 2\n line 3\n', comments: []});
+  const {view} = reviewWith(t, analysis);
+  await view.open(ref.url);
+  const {groups} = await view.structural(view.filesByPath.get('file.js'));
+  assert.deepEqual(groups.flatMap(group => group.rows).map(([left, right]) => [left?.text, right?.text]),
+    [['line 1', 'line 1'], ['line 2', 'changed 2'], ['line 3', 'line 3']]);
   view.destroy();
 });
