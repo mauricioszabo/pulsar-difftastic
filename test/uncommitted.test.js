@@ -4,6 +4,17 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const childProcess = require('node:child_process');
 const {promisify} = require('node:util');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+const {setup, settle, all, withClass, text, lineOf, numbered, until} = require('./fake-dom');
+
+const load = Module._load;
+Module._load = function(request, parent, isMain) {
+  if (request === 'atom') return {Emitter: class {}};
+  return load.call(this, request, parent, isMain);
+};
 
 // `git status -z` separates every field with a NUL, and a rename is two fields in a row.
 const statusOutput = [
@@ -19,8 +30,8 @@ const statusOutput = [
 ].join('\0');
 
 test('splits the two status columns into unstaged, staged and untracked', () => {
-  delete require.cache[require.resolve('../lib/worktree')];
-  const {parseStatus} = require('../lib/worktree');
+  delete require.cache[require.resolve('../lib/uncommitted')];
+  const {parseStatus} = require('../lib/uncommitted');
   const changes = parseStatus(statusOutput);
   const inSection = name => changes.filter(change => change.section === name).map(change => change.path);
 
@@ -42,7 +53,7 @@ test('splits the two status columns into unstaged, staged and untracked', () => 
 
 test('compares the right pair of versions per section and stages both ways', async () => {
   const original = childProcess.execFile;
-  const modules = ['../lib/command', '../lib/worktree'].map(name => require.resolve(name));
+  const modules = ['../lib/git', '../lib/uncommitted'].map(name => require.resolve(name));
   const previous = modules.map(key => require.cache[key]);
   const calls = [];
   childProcess.execFile = () => assert.fail('execFile must be promisified');
@@ -55,7 +66,7 @@ test('compares the right pair of versions per section and stages both ways', asy
   };
   try {
     modules.forEach(key => delete require.cache[key]);
-    const {changeSides, stageFile, unstageFile, diffStatus} = require('../lib/worktree');
+    const {changeSides, stageFile, unstageFile} = require('../lib/uncommitted');
     const renamed = {path: 'renamed.rb', original: 'old-name.rb', status: 'M'};
 
     // Unstaged compares the index against the working tree; the index is keyed by the NEW path.
@@ -71,8 +82,6 @@ test('compares the right pair of versions per section and stages both ways', asy
     const fresh = await changeSides('/repo', {path: 'fresh.txt', status: 'A', section: 'untracked'});
     assert.equal(calls.length, before);
     assert.equal(fresh.left.text, '');
-    assert.equal(diffStatus({status: 'A'}, fresh.left), 'added');
-    assert.equal(diffStatus({status: 'D'}, {text: 'gone\n'}), 'removed');
 
     await stageFile('/repo', renamed);
     assert.equal(calls.at(-1), 'add -- renamed.rb');
@@ -91,7 +100,7 @@ test('compares the right pair of versions per section and stages both ways', asy
 // Staging and unstaging a subset of lines both rewrite the index; these are the pure text
 // halves of that, with no git involved.
 test('stages and unstages individual lines, leaving the rest of the file alone', () => {
-  const {mergeSelection, revertSelection, rowKey} = require('../lib/worktree');
+  const {mergeSelection, revertSelection, rowKey} = require('../lib/uncommitted');
   const head = 'a\nb\nc\nd\n';
   const worktree = 'a\nB2\nc\nNEW\nd\n';
   const rows = [
@@ -132,4 +141,69 @@ test('stages and unstages individual lines, leaving the rest of the file alone',
   const last = new Set([rowKey(ending[1])]);
   assert.equal(mergeSelection('a\nb\n', 'a\nZ', ending, last), 'a\nZ');
   assert.equal(mergeSelection('a\nb\n', 'a\nZ', ending, new Set()), 'a\nb\n');
+});
+
+test('the uncommitted screen stages picked lines, unstages a chunk and stages a whole file', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dpr-uncommitted-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const git = (...args) => childProcess.execFileSync('git',
+    ['-C', root, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {encoding: 'utf8'});
+  git('init', '-q');
+  fs.writeFileSync(path.join(root, 'a.txt'), numbered(12));
+  git('add', 'a.txt');
+  git('commit', '-q', '-m', 'start');
+  fs.writeFileSync(path.join(root, 'a.txt'), numbered(12, line => line === 2 || line === 11));
+  fs.writeFileSync(path.join(root, 'b.txt'), 'new\n');
+  git('add', 'b.txt');
+  fs.writeFileSync(path.join(root, 'd.txt'), 'untracked\n');
+
+  const {loaded: [{WorktreeView}], watched, document} = setup('../lib/uncommitted');
+  global.atom.project = {getRepositories: () => []};
+  const view = new WorktreeView({root});
+  const {element} = view;
+  const files = () => withClass(element.ui.sidebar, 'dpr-file');
+  const press = label => all(element, node => node.tagName === 'button' && node.textContent === label)[0].fire('click');
+  const pressable = label => all(element, node => node.tagName === 'button' && node.textContent === label).length > 0;
+
+  await until(() => files().length === 3 && lineOf(element.ui.content, 'new', 2), 'the changed files');
+  assert.deepEqual(withClass(element.ui.sidebar, 'dpr-sidebar-title').map(text),
+    ['Unstaged files1', 'Staged files1', 'Untracked files1']);
+  assert.deepEqual(withClass(element.ui.sidebar, 'dpr-file-badge').map(text), ['M', 'A', 'A']);
+  await until(() => text(element.ui.summary).includes('+'), 'the totals');
+  assert.deepEqual(withClass(element.ui.summary, 'dpr-meta').map(meta => meta.children.map(text)),
+    [['1 unstaged file', '1 staged file', '1 untracked file', '+4', '−2']]);
+  assert.deepEqual(['dpr-added-text', 'dpr-removed-text'].map(name =>
+    text(withClass(element.ui.content, name)[0])), ['+2', '−2']);
+
+  lineOf(element.ui.content, 'new', 2).fire('mousedown', {button: 0});
+  document.fire('mouseup');
+  await settle();
+  press('Stage 1 line');
+  await until(() => git('show', ':a.txt') === numbered(12, line => line === 2), 'line 2 in the index');
+
+  await until(() => files().length === 4, 'a.txt listed as staged too');
+  element.select('staged:a.txt');
+  await until(() => pressable('Unstage this chunk'), 'the staged diff of a.txt');
+  press('Unstage this chunk');
+  await until(() => git('show', ':a.txt') === numbered(12), 'a.txt back to HEAD in the index');
+
+  await until(() => files().length === 3, 'a.txt unstaged again');
+  element.select('untracked:d.txt');
+  press('Stage this file');
+  await until(() => git('diff', '--cached', '--name-only').split('\n').includes('d.txt'), 'd.txt staged');
+  await until(() => element.ui.selected === 'staged:d.txt', 'd.txt followed into the staged section');
+  assert.equal(element.ui.title.textContent, `Uncommitted: ${root}`);
+
+  assert.deepEqual(watched.map(watch => watch.folder), [root]);
+  element.select('unstaged:a.txt');
+  await until(() => lineOf(element.ui.content, 'new', 11), 'the unstaged diff of a.txt');
+  fs.writeFileSync(path.join(root, 'a.txt'), numbered(12, line => line === 2 || line === 11 || line === 7));
+  watched[0].callback([{action: 'modified', path: path.join(root, '.git', 'objects', 'ab')}]);
+  await new Promise(resolve => setTimeout(resolve, 400));
+  assert.ok(!text(lineOf(element.ui.content, 'new', 7)).includes('changed'));
+  watched[0].callback([{action: 'modified', path: path.join(root, 'a.txt')}]);
+  await until(() => text(lineOf(element.ui.content, 'new', 7)).includes('changed 7'), 'line 7 edited on disk');
+  view.destroy();
+  await settle();
+  assert.equal(watched[0].disposed, true);
 });

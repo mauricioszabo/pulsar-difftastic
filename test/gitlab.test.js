@@ -11,7 +11,7 @@ const {promisify} = require('node:util');
 test('loads, comments on, and lists GitLab merge requests through glab', async () => {
   const originalExec = childProcess.execFile;
   const originalSpawn = childProcess.spawn;
-  const modules = ['../lib/command', '../lib/diff', '../lib/gitlab'].map(name => require.resolve(name));
+  const modules = ['../lib/git', '../lib/diff', '../lib/gitlab'].map(name => require.resolve(name));
   const previous = modules.map(key => require.cache[key]);
   const refs = {base_sha: 'b'.repeat(40), start_sha: 'c'.repeat(40), head_sha: 'a'.repeat(40)};
   let latestRefs = refs;
@@ -95,13 +95,13 @@ test('loads, comments on, and lists GitLab merge requests through glab', async (
     modules.forEach(key => delete require.cache[key]);
     const gitlab = require('../lib/gitlab');
 
-    const ref = gitlab.mergeRequest('https://gitlab.example.com/group/sub/project/-/merge_requests/7/diffs');
+    const ref = gitlab.parse('https://gitlab.example.com/group/sub/project/-/merge_requests/7/diffs');
     assert.deepEqual(ref, {key: 'group/sub/project!7', url: 'https://gitlab.example.com/group/sub/project/-/merge_requests/7',
       host: 'gitlab.example.com', repository: project, number: 7});
-    assert.equal(gitlab.mergeRequest('group/project!3').url, 'https://gitlab.com/group/project/-/merge_requests/3');
-    assert.throws(() => gitlab.mergeRequest('https://github.com/a/b/pull/1'), /GitLab merge request/);
+    assert.equal(gitlab.parse('group/project!3').url, 'https://gitlab.com/group/project/-/merge_requests/3');
+    assert.throws(() => gitlab.parse('https://github.com/a/b/pull/1'), /GitLab merge request/);
 
-    const analysis = await gitlab.loadMergeRequest(ref, 'glab');
+    const analysis = await gitlab.load(ref, 'glab');
     assert.equal(analysis.head, refs.head_sha);
     assert.equal(analysis.mergeBase, refs.base_sha);
     assert.deepEqual(analysis.files.map(file => [file.filename, file.status, file.previous_filename]),
@@ -121,7 +121,7 @@ test('loads, comments on, and lists GitLab merge requests through glab', async (
     assert.deepEqual(await analysis.readBase(analysis.files[2]), {reason: 'Submodule', oid: '1'.repeat(40)});
 
     // Notes on an earlier revision or outside the patch are kept, tagged for the Resolved issues panel.
-    const comments = await gitlab.loadMergeRequestComments(ref, analysis, 'glab');
+    const comments = await gitlab.loadComments(ref, analysis, 'glab');
     assert.deepEqual(comments.map(comment => [comment.id, comment.side, comment.line, comment.outdated,
       comment.resolved, comment.thread]), [
       [41, 'RIGHT', 2, false, false, 'd1'],
@@ -131,14 +131,14 @@ test('loads, comments on, and lists GitLab merge requests through glab', async (
     ]);
     assert.equal(comments[0].html_url, `${ref.url}#note_41`);
 
-    const block = await gitlab.mergeRequestCommentBlock(ref, analysis, comments[0], 'glab');
+    const block = await gitlab.commentBlock(ref, analysis, comments[0], 'glab');
     assert.deepEqual(block.groups.flatMap(group => group.rows).map(row => [row[0]?.text, row[1]?.text]),
       [['context', 'context'], ['old', undefined], [undefined, 'new']]);
-    const expired = await gitlab.mergeRequestCommentBlock(ref, analysis, comments[2], 'glab');
+    const expired = await gitlab.commentBlock(ref, analysis, comments[2], 'glab');
     assert.match(expired.note, /no longer stores the diff/);
 
     const body = 'A private note\nwith a newline';
-    const added = await gitlab.postMergeRequestComment(ref, analysis, {path: 'src/file.js', side: 'RIGHT', line: 2, head: refs.head_sha}, body, 'glab');
+    const added = await gitlab.postComment(ref, analysis, {path: 'src/file.js', side: 'RIGHT', line: 2, head: refs.head_sha}, body, 'glab');
     assert.deepEqual([added.id, added.body, added.user, added.html_url, added.path, added.side, added.line,
       added.outdated, added.resolved, added.thread],
       [51, body, {login: 'me'}, `${ref.url}#note_51`, 'src/file.js', 'RIGHT', 2, false, false, 'abc']);
@@ -146,12 +146,12 @@ test('loads, comments on, and lists GitLab merge requests through glab', async (
     assert.deepEqual(posts[0].data, {body, position: {
       position_type: 'text', ...refs, old_path: 'src/file.js', new_path: 'src/file.js', new_line: 2
     }});
-    await gitlab.postMergeRequestComment(ref, analysis, {path: 'src/file.js', side: 'RIGHT', line: 3, head: refs.head_sha}, 'Context', 'glab');
+    await gitlab.postComment(ref, analysis, {path: 'src/file.js', side: 'RIGHT', line: 3, head: refs.head_sha}, 'Context', 'glab');
     assert.deepEqual([posts[1].data.position.old_line, posts[1].data.position.new_line], [3, 3]);
-    await gitlab.postMergeRequestComment(ref, analysis, {path: 'src/file.js', side: 'LEFT', line: 2, head: refs.head_sha}, 'Removed', 'glab');
+    await gitlab.postComment(ref, analysis, {path: 'src/file.js', side: 'LEFT', line: 2, head: refs.head_sha}, 'Removed', 'glab');
     assert.deepEqual([posts[2].data.position.old_line, posts[2].data.position.new_line], [2, undefined]);
     // A dragged range adds line_range; the position still points at the last line.
-    await gitlab.postMergeRequestComment(ref, analysis,
+    await gitlab.postComment(ref, analysis,
       {path: 'src/file.js', side: 'RIGHT', line: 3, startLine: 2, head: refs.head_sha}, 'Ranged', 'glab');
     const hash = require('crypto').createHash('sha1').update('src/file.js').digest('hex');
     assert.deepEqual(posts[3].data.position.line_range, {
@@ -159,21 +159,21 @@ test('loads, comments on, and lists GitLab merge requests through glab', async (
       end: {line_code: `${hash}_3_3`, type: null, old_line: 3, new_line: 3}
     });
     assert.equal(posts[3].data.position.new_line, 3);
-    await assert.rejects(gitlab.postMergeRequestComment(ref, analysis, {path: 'src/file.js', side: 'RIGHT', line: 40, head: refs.head_sha}, body, 'glab'),
+    await assert.rejects(gitlab.postComment(ref, analysis, {path: 'src/file.js', side: 'RIGHT', line: 40, head: refs.head_sha}, body, 'glab'),
       /not in the GitLab patch/);
-    await assert.rejects(gitlab.postMergeRequestComment(ref, analysis,
+    await assert.rejects(gitlab.postComment(ref, analysis,
       {path: 'src/file.js', side: 'RIGHT', line: 3, startLine: 40, head: refs.head_sha}, body, 'glab'),
       /first line of this range/);
     latestRefs = {...refs, head_sha: 'e'.repeat(40)};
-    await assert.rejects(gitlab.postMergeRequestComment(ref, analysis, {path: 'src/file.js', side: 'RIGHT', line: 2, head: refs.head_sha}, body, 'glab'),
+    await assert.rejects(gitlab.postComment(ref, analysis, {path: 'src/file.js', side: 'RIGHT', line: 2, head: refs.head_sha}, body, 'glab'),
       /changed since it was loaded/);
     assert.equal(posts.length, 4);
 
-    await gitlab.deleteMergeRequestComment(ref, 41, 'glab');
+    await gitlab.deleteComment(ref, 41, 'glab');
     assert.deepEqual(calls.at(-1), ['api', '--hostname', 'gitlab.example.com', '--method', 'DELETE', `${project}/merge_requests/7/notes/41`]);
-    await assert.rejects(gitlab.deleteMergeRequestComment(ref, '41', 'glab'), /Invalid review comment ID/);
+    await assert.rejects(gitlab.deleteComment(ref, '41', 'glab'), /Invalid review comment ID/);
 
-    const requests = await gitlab.mergeRequestsForBranch('/repo', 'feature/x', 'glab');
+    const requests = await gitlab.listForBranch('/repo', 'feature/x', 'glab');
     assert.deepEqual(calls.at(-1), ['mr', 'list', '--source-branch', 'feature/x', '--all', '--per-page', '100', '--output', 'json']);
     assert.deepEqual(requests, [{number: 7, title: 'Add feature', url: 'https://gitlab.example.com/group/sub/project/-/merge_requests/7', state: 'opened', isDraft: true}]);
   } finally {

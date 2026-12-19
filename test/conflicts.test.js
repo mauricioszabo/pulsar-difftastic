@@ -4,11 +4,19 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const childProcess = require('node:child_process');
 const {promisify} = require('node:util');
+const Module = require('node:module');
+
+const load = Module._load;
+Module._load = function(request, parent, isMain) {
+  if (request === 'atom') return {Emitter: class {}};
+  if (request === 'electron') return {shell: {}};
+  return load.call(this, request, parent, isMain);
+};
 
 // No git process is started: every call is answered from the table below.
 test('reads the three stages of each conflicted file from the index', async () => {
   const original = childProcess.execFile;
-  const modules = ['../lib/command', '../lib/conflicts'].map(name => require.resolve(name));
+  const modules = ['../lib/git', '../lib/conflicts'].map(name => require.resolve(name));
   const previous = modules.map(key => require.cache[key]);
   const blobs = {
     ':1:f.clj': '(defn a [a b]\n  (+ a b))\n',
@@ -84,7 +92,7 @@ test('reads the three stages of each conflicted file from the index', async () =
 });
 
 test('picks remote conflict candidates by comparing blob ids at the merge base and the target head', async () => {
-  const modules = ['../lib/command', '../lib/conflicts'].map(name => require.resolve(name));
+  const modules = ['../lib/git', '../lib/conflicts'].map(name => require.resolve(name));
   const previous = modules.map(key => require.cache[key]);
   const mergeBase = 'b'.repeat(40);
   const head = 'h'.repeat(40);
@@ -182,7 +190,7 @@ test('finds what a resolved block became in the file, next to one still in confl
   lines.splice(1, end, 'first from other', 'and a line written by hand');
   fs.writeFileSync(file, lines.join('\n'));
 
-  for (const name of ['../lib/command', '../lib/conflicts']) delete require.cache[require.resolve(name)];
+  for (const name of ['../lib/git', '../lib/conflicts']) delete require.cache[require.resolve(name)];
   const {workingTreeConflicts} = require('../lib/conflicts');
   const {labels, conflicts: [conflict]} = await workingTreeConflicts(root);
   assert.deepEqual(labels, {ours: 'HEAD', theirs: 'other'});

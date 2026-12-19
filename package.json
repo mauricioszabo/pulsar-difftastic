@@ -6,6 +6,12 @@
   "dependencies": { "atom-select-list": "^0.7.0" },
   "scripts": { "test": "node --test" },
   "engines": { "atom": ">=1.131.0 <2.0.0" },
+  "providedServices": {
+    "difference-interface": {
+      "description": "Show a Difftastic side-by-side diff of any texts",
+      "versions": { "1.0.0": "provideDifferenceInterface" }
+    }
+  },
   "deserializers": {
     "Difftastic": "deserializeReview",
     "DifftasticConflicts": "deserializeConflicts",
